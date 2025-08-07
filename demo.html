@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elevator System API Demo</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: white;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .api-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        button {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 14px;
+        }
+        button:hover {
+            background: linear-gradient(135deg, #2980b9 0%, #1f5f8b 100%);
+        }
+        input, select {
+            padding: 8px;
+            border-radius: 5px;
+            border: none;
+            margin: 5px;
+            font-size: 14px;
+        }
+        .response {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 10px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .success { background: rgba(46, 204, 113, 0.3); }
+        .error { background: rgba(231, 76, 60, 0.3); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏢 Elevator System API Demo</h1>
+        
+        <div class="api-section">
+            <h3>📊 Get Elevator Status</h3>
+            <button onclick="getStatus()">Get Status</button>
+            <div id="statusResponse" class="response"></div>
+        </div>
+
+        <div class="api-section">
+            <h3>🎯 Request Floor</h3>
+            <input type="number" id="floorInput" placeholder="Floor (1-10)" min="1" max="10" value="5">
+            <select id="directionInput">
+                <option value="">No Direction</option>
+                <option value="up">Up</option>
+                <option value="down">Down</option>
+            </select>
+            <button onclick="requestFloor()">Request Floor</button>
+            <div id="requestResponse" class="response"></div>
+        </div>
+
+        <div class="api-section">
+            <h3>🔄 Reset Elevator</h3>
+            <button onclick="resetElevator()">Reset to Floor 1</button>
+            <div id="resetResponse" class="response"></div>
+        </div>
+
+        <div class="api-section">
+            <h3>🔌 Socket.IO Test</h3>
+            <button onclick="connectSocket()">Connect Socket</button>
+            <button onclick="disconnectSocket()">Disconnect Socket</button>
+            <div id="socketStatus" class="status">Disconnected</div>
+            <div id="socketResponse" class="response"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script>
+        let socket = null;
+
+        async function getStatus() {
+            try {
+                const response = await fetch('http://localhost:5000/api/elevator/status');
+                const data = await response.json();
+                document.getElementById('statusResponse').textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('statusResponse').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        async function requestFloor() {
+            const floor = parseInt(document.getElementById('floorInput').value);
+            const direction = document.getElementById('directionInput').value;
+            
+            if (!floor || floor < 1 || floor > 10) {
+                alert('Please enter a valid floor number (1-10)');
+                return;
+            }
+
+            try {
+                const response = await fetch('http://localhost:5000/api/elevator/request', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ floor, direction: direction || null })
+                });
+                const data = await response.json();
+                document.getElementById('requestResponse').textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('requestResponse').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        async function resetElevator() {
+            try {
+                const response = await fetch('http://localhost:5000/api/elevator/reset', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+                const data = await response.json();
+                document.getElementById('resetResponse').textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('resetResponse').textContent = 'Error: ' + error.message;
+            }
+        }
+
+        function connectSocket() {
+            if (socket) {
+                socket.disconnect();
+            }
+            
+            socket = io('http://localhost:5000');
+            
+            socket.on('connect', () => {
+                document.getElementById('socketStatus').textContent = 'Connected';
+                document.getElementById('socketStatus').className = 'status success';
+            });
+            
+            socket.on('disconnect', () => {
+                document.getElementById('socketStatus').textContent = 'Disconnected';
+                document.getElementById('socketStatus').className = 'status error';
+            });
+            
+            socket.on('elevatorState', (data) => {
+                document.getElementById('socketResponse').textContent = 'Elevator State: ' + JSON.stringify(data, null, 2);
+            });
+            
+            socket.on('elevatorPosition', (data) => {
+                document.getElementById('socketResponse').textContent = 'Position Update: ' + JSON.stringify(data, null, 2);
+            });
+            
+            socket.on('elevatorArrived', (data) => {
+                document.getElementById('socketResponse').textContent = 'Arrived: ' + JSON.stringify(data, null, 2);
+            });
+            
+            socket.on('doorStatus', (data) => {
+                document.getElementById('socketResponse').textContent = 'Door Status: ' + JSON.stringify(data, null, 2);
+            });
+        }
+
+        function disconnectSocket() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+                document.getElementById('socketStatus').textContent = 'Disconnected';
+                document.getElementById('socketStatus').className = 'status error';
+                document.getElementById('socketResponse').textContent = '';
+            }
+        }
+
+        // Auto-connect socket on page load
+        window.onload = function() {
+            setTimeout(connectSocket, 1000);
+        };
+    </script>
+</body>
+</html> 
